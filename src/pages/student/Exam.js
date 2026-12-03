@@ -5,6 +5,7 @@ import { escapeHtml, renderLatexText, setButtonLoading } from '../../lib/html.js
 import { formatDateTime, formatScore, formatAnswer } from '../../lib/format.js';
 import { driveFrame } from '../../lib/drive.js';
 import { saveDraft, loadDraft, clearDraft } from '../../lib/draft.js';
+import { getWrongReviewItems, exportExamPdf } from '../../lib/wrongQuestionsPdf.js';
 import { normalizeAssignmentEditor } from '../../lib/assignment.js';
 import { supabase } from '../../services/supabaseClient.js';
 import {
@@ -666,7 +667,15 @@ export async function mountAssignmentManagerView(id) {
               <h1 class="phase-hero-title">${escapeHtml(assignment.title)}</h1>
               <p class="ins-hero-meta">${escapeHtml(summaryParts.join(' · '))}</p>
             </div>
-            <div class="asg-overview-hero-actions">
+            <div class="asg-overview-hero-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              ${assignment.pdf_url === 'latex' ? `
+                <button type="button" id="ins-export-all-exam" class="phase-hero-cta" style="background:rgba(247,247,242,0.12);color:#F7F7F2;border:1px solid rgba(247,247,242,0.22);">
+                  <span>PDF Đề</span>
+                </button>
+                <button type="button" id="ins-export-all-sol" class="phase-hero-cta" style="background:rgba(247,247,242,0.12);color:#F7F7F2;border:1px solid rgba(247,247,242,0.22);">
+                  <span>PDF Lời giải</span>
+                </button>
+              ` : ''}
               <button type="button" id="edit-assignment-from-insights" class="phase-hero-cta">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>
                 <span>Sửa đề</span>
@@ -706,6 +715,47 @@ export async function mountAssignmentManagerView(id) {
         toast(error.message, 'error');
       }
     });
+
+    const handleInsightsExport = async (btn, includeSolutions) => {
+      const restore = setButtonLoading(btn, 'Đang biên dịch...');
+      try {
+        const editor = await fetchAssignmentEditor(id);
+        const normalized = normalizeAssignmentEditor(editor);
+        const exportItems = (normalized.questions || []).map((q) => ({
+          type: q.type || 'mcq',
+          prompt: q.prompt || '',
+          choices: q.choices || [],
+          correct_answer: q.correct_answer,
+          accepted_answers: q.accepted_answers,
+          settings: q.settings || {},
+        }));
+        const res = await exportExamPdf({
+          title: (assignment.title || 'Đề thi').replace(/Bài tập về nhà/gi, 'Bài tập'),
+          items: exportItems,
+          includeSolutions,
+          scope: 'all',
+        });
+        if (!res.ok) {
+          toast(
+            res.reason === 'blocked'
+              ? 'Trình duyệt đang chặn cửa sổ bật lên. Hãy cho phép popup để xuất PDF.'
+              : 'Đề chưa có câu hỏi nào để xuất.',
+            'error',
+          );
+        } else if (res.engine === 'pdflatex') {
+          toast(`Đã xuất PDF chuẩn LaTeX (${res.fileName})`, 'success');
+        }
+      } catch (err) {
+        toast(err?.message || 'Không thể xuất PDF.', 'error');
+      } finally {
+        restore();
+      }
+    };
+
+    const insExamBtn = document.querySelector('#ins-export-all-exam');
+    const insSolBtn = document.querySelector('#ins-export-all-sol');
+    insExamBtn?.addEventListener('click', () => handleInsightsExport(insExamBtn, false));
+    insSolBtn?.addEventListener('click', () => handleInsightsExport(insSolBtn, true));
     document.querySelector('#all-assignments-from-insights')?.addEventListener('click', (e) => {
       e.preventDefault();
       go('assignments');
@@ -1098,6 +1148,8 @@ export async function mountReview(id) {
       const correctCount = itemsWithQuestions.filter((i) => hasAnswerFn(i) && i.is_correct).length;
       const wrongCount = itemsWithQuestions.filter((i) => hasAnswerFn(i) && !i.is_correct).length;
       const skippedCount = itemsWithQuestions.filter((i) => !hasAnswerFn(i)).length;
+      const wrongItems = getWrongReviewItems(itemsWithQuestions);
+      const canExportWrong = isManager() && wrongItems.length > 0;
       const correctPct = Math.round((correctCount / (itemsWithQuestions.length || 1)) * 100);
 
       const sections = [];
@@ -1126,15 +1178,31 @@ export async function mountReview(id) {
             <div class="asg-overview-hero-row">
               <div class="asg-overview-hero-left">
                 <h1 class="phase-hero-title">${escapeHtml(cleanedReviewTitle)}</h1>
+                ${isManager() && studentName ? `<p class="ins-hero-meta" style="margin-top:4px;">Học sinh: ${escapeHtml(studentName)}</p>` : ''}
               </div>
-              ${review.assignment?.id ? `
-                <div class="asg-overview-hero-actions">
+              <div class="asg-overview-hero-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                ${isManager() ? `
+                  ${canExportWrong ? `
+                    <button type="button" id="review-export-wrong-exam" class="phase-hero-cta" style="background:rgba(247,247,242,0.12);color:#F7F7F2;border:1px solid rgba(247,247,242,0.22);">
+                      <span>PDF Đề câu sai (${wrongItems.length})</span>
+                    </button>
+                    <button type="button" id="review-export-wrong-sol" class="phase-hero-cta">
+                      <span>PDF Giải câu sai (${wrongItems.length})</span>
+                    </button>
+                  ` : ''}
+                  <button type="button" id="review-export-all-exam" class="phase-hero-cta" style="background:rgba(247,247,242,0.12);color:#F7F7F2;border:1px solid rgba(247,247,242,0.22);">
+                    <span>PDF Cả đề</span>
+                  </button>
+                  <button type="button" id="review-export-all-sol" class="phase-hero-cta" style="background:rgba(247,247,242,0.12);color:#F7F7F2;border:1px solid rgba(247,247,242,0.22);">
+                    <span>PDF Giải cả đề</span>
+                  </button>
+                ` : (review.assignment?.id ? `
                   <a href="#/assignment/${review.assignment.id}" class="phase-hero-cta" style="text-decoration: none;">
                     <span>Làm lại</span>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
                   </a>
-                </div>
-              ` : ''}
+                ` : '')}
+              </div>
             </div>
           </header>
 
@@ -1396,8 +1464,47 @@ export async function mountReview(id) {
       `;
     }
     
-    if (review.assignment?.pdf_url === 'latex' && window.MathJax) {
-      window.MathJax.typesetPromise();
+    if (review.assignment?.pdf_url === 'latex') {
+      const cleanedReviewTitle = (review.assignment?.title ?? 'Đề bài').replace(/Bài tập về nhà/gi, 'Bài tập');
+      const triggerPdfExport = async (btn, { includeSolutions, scope }) => {
+        const restore = setButtonLoading(btn, 'Đang biên dịch PDF...');
+        try {
+          const res = await exportExamPdf({
+            title: cleanedReviewTitle,
+            studentName,
+            items: itemsWithQuestions,
+            includeSolutions,
+            scope,
+          });
+          if (!res.ok) {
+            toast(
+              res.reason === 'blocked'
+                ? 'Trình duyệt đang chặn cửa sổ bật lên. Hãy cho phép popup để xuất PDF.'
+                : 'Không có câu hỏi nào để xuất.',
+              'error',
+            );
+          } else if (res.engine === 'pdflatex') {
+            toast(`Đã xuất PDF chuẩn LaTeX (${res.fileName})`, 'success');
+          }
+        } catch (err) {
+          toast(err?.message || 'Không thể xuất PDF.', 'error');
+        } finally {
+          restore();
+        }
+      };
+
+      const wrongExamBtn = root.querySelector('#review-export-wrong-exam');
+      const wrongSolBtn = root.querySelector('#review-export-wrong-sol');
+      const allExamBtn = root.querySelector('#review-export-all-exam');
+      const allSolBtn = root.querySelector('#review-export-all-sol');
+      wrongExamBtn?.addEventListener('click', () => triggerPdfExport(wrongExamBtn, { includeSolutions: false, scope: 'wrong' }));
+      wrongSolBtn?.addEventListener('click', () => triggerPdfExport(wrongSolBtn, { includeSolutions: true, scope: 'wrong' }));
+      allExamBtn?.addEventListener('click', () => triggerPdfExport(allExamBtn, { includeSolutions: false, scope: 'all' }));
+      allSolBtn?.addEventListener('click', () => triggerPdfExport(allSolBtn, { includeSolutions: true, scope: 'all' }));
+
+      if (window.MathJax) {
+        window.MathJax.typesetPromise();
+      }
     }
   } catch (error) {
     root.innerHTML = renderErrorState(error);
