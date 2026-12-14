@@ -746,6 +746,25 @@ export async function fetchAttemptReview(attemptId) {
   return data;
 }
 
+export async function setAttemptSolutionsLocked(attemptId, locked) {
+  const client = requireSupabase();
+  const { data, error } = await withTimeout(
+    client.rpc('set_attempt_solutions_locked', {
+      p_attempt_id: attemptId,
+      p_locked: Boolean(locked),
+    }),
+    locked ? 'Đóng lời giải' : 'Mở lại lời giải',
+  );
+  if (error) {
+    const msg = String(error.message || '');
+    if (msg.includes('set_attempt_solutions_locked') || msg.includes('solutions_locked')) {
+      throw new Error('Cần chạy migration SQL 20261214_attempt_solutions_lock.sql trên Supabase trước khi dùng nút đóng lời giải.');
+    }
+    assertOk({ error });
+  }
+  return data;
+}
+
 
 
 export async function fetchAssignmentInsights(assignmentId) {

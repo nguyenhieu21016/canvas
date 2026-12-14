@@ -113,7 +113,7 @@ export async function mountProgressManager() {
     function renderStudentPills() {
       const bar = root.querySelector('#students-pill-bar');
       if (!bar) return;
-      const onlineSet = new Set(getOnlineUsers().map((u) => u.id));
+      const onlineSet = new Set(getOnlineUsers().map((u) => u.user_id || u.id).filter(Boolean));
       bar.innerHTML = students.map((s) => {
         const isActive = s.id === currentStudentId;
         const isOnline = onlineSet.has(s.id);

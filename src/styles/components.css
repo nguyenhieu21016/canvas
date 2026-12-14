@@ -5274,12 +5274,34 @@ tbody tr:hover {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  min-width: 0;
+  min-width: min(260px, 100%);
   flex: 1;
+}
+
+.asg-overview-hero-row.is-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
 }
 
 .asg-overview-hero-actions {
   flex-shrink: 0;
+}
+
+.review-hero-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 14px;
+  border-top: 1px solid rgba(247, 247, 242, 0.12);
+}
+
+.review-hero-divider {
+  width: 1px;
+  height: 22px;
+  background: rgba(247, 247, 242, 0.18);
+  margin: 0 4px;
 }
 
 .asg-locked-pill {
@@ -5638,6 +5660,49 @@ tbody tr:hover {
   font-size: 14px;
   color: #181B16;
   line-height: 1.7;
+}
+
+.review-locked-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 18px;
+  margin-bottom: 18px;
+  border-radius: 16px;
+  background: #FEF3C7;
+  border: 1px solid #FDE68A;
+  color: #92400E;
+}
+
+.review-locked-banner svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.review-locked-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.review-locked-banner-text strong {
+  font-size: 14px;
+  font-weight: 700;
+  color: #78350F;
+}
+
+.review-lock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.review-lock-btn.is-locked {
+  background: #FEF3C7 !important;
+  color: #92400E !important;
+  border: 1px solid #F59E0B !important;
 }
 
 .exam-nav-btn.is-ok {

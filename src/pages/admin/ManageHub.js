@@ -215,11 +215,20 @@ export function mountManageHub() {
   `;
 
   const updateOnlineCount = () => {
-    const onlineStudents = getOnlineUsers().filter((u) => u.role === 'student').length;
+    const onlineStudents = getOnlineUsers().filter((u) => u.role === 'student');
     const pill = root.querySelector('[data-hub-pill="students"]');
     if (pill && root.contains(pill)) {
-      pill.textContent = `2 học sinh - ${onlineStudents} online`;
-      pill.classList.toggle('is-online', onlineStudents > 0);
+      if (onlineStudents.length > 0) {
+        const names = onlineStudents
+          .map((u) => String(u.full_name || '').trim())
+          .filter(Boolean);
+        pill.textContent = names.length
+          ? `Online: ${names.join(', ')}`
+          : `2 học sinh - ${onlineStudents.length} online`;
+      } else {
+        pill.textContent = '2 học sinh - 0 online';
+      }
+      pill.classList.toggle('is-online', onlineStudents.length > 0);
     }
   };
   updateOnlineCount();

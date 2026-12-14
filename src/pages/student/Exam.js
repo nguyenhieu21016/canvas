@@ -14,6 +14,7 @@ import {
   fetchStudentAssignmentOverview,
   submitAssignmentAttempt,
   fetchAttemptReview,
+  setAttemptSolutionsLocked,
   fetchAssignmentInsights,
 } from '../../services/lmsApi.js';
 
@@ -1138,6 +1139,29 @@ export async function mountReview(id) {
       durationStr = `${m}p ${s}s`;
     }
     
+    let solutionsLocked = Boolean(review.attempt?.solutions_locked);
+    const canViewSolutions = isManager() || !solutionsLocked;
+
+    const lockIconSvg = (locked) => locked
+      ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>'
+      : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>';
+
+    const renderLockBtnInner = (locked) => locked
+      ? `${lockIconSvg(true)}<span>Đang đóng lời giải · Mở lại</span>`
+      : `${lockIconSvg(false)}<span>Đóng lời giải</span>`;
+
+    const lockedBannerHtml = !canViewSolutions
+      ? `
+        <div class="review-locked-banner">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+          <div class="review-locked-banner-text">
+            <strong>Lời giải chi tiết đang tạm đóng</strong>
+            <span>Giáo viên đang tạm khóa lời giải bài này để chữa bài. Bạn vẫn có thể xem điểm và đáp án của mình.</span>
+          </div>
+        </div>
+      `
+      : '';
+
     if (review.assignment?.pdf_url === 'latex') {
       const score10 = review.attempt?.score_10 ?? 0;
       const cleanedReviewTitle = (review.assignment?.title ?? 'Đề bài').replace(/Bài tập về nhà/gi, 'Bài tập');
@@ -1175,13 +1199,17 @@ export async function mountReview(id) {
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
               <span>Quay lại</span>
             </a>
-            <div class="asg-overview-hero-row">
+            <div class="asg-overview-hero-row ${isManager() ? 'is-stacked' : ''}">
               <div class="asg-overview-hero-left">
                 <h1 class="phase-hero-title">${escapeHtml(cleanedReviewTitle)}</h1>
-                ${isManager() && studentName ? `<p class="ins-hero-meta" style="margin-top:4px;">Học sinh: ${escapeHtml(studentName)}</p>` : ''}
+                ${isManager() && studentName ? `<p class="ins-hero-meta" style="margin-top:2px;">Học sinh: ${escapeHtml(studentName)}</p>` : ''}
               </div>
-              <div class="asg-overview-hero-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div class="asg-overview-hero-actions ${isManager() ? 'review-hero-toolbar' : ''}">
                 ${isManager() ? `
+                  <button type="button" id="review-toggle-solutions-lock" class="phase-hero-cta review-lock-btn ${solutionsLocked ? 'is-locked' : ''}" style="background:rgba(247,247,242,0.12);color:#F7F7F2;border:1px solid rgba(247,247,242,0.22);">
+                    ${renderLockBtnInner(solutionsLocked)}
+                  </button>
+                  <span class="review-hero-divider" aria-hidden="true"></span>
                   ${canExportWrong ? `
                     <button type="button" id="review-export-wrong-exam" class="phase-hero-cta" style="background:rgba(247,247,242,0.12);color:#F7F7F2;border:1px solid rgba(247,247,242,0.22);">
                       <span>PDF Đề câu sai (${wrongItems.length})</span>
@@ -1225,6 +1253,7 @@ export async function mountReview(id) {
           <!-- 2-Column Review Layout -->
           <div class="exam-layout">
             <div class="exam-paper-col">
+              ${lockedBannerHtml}
               ${sections.map((sec) => `
                 <div class="exam-section-block">
                   <div class="exam-section-label">Phần ${sec.roman} - ${sec.label}</div>
@@ -1299,7 +1328,7 @@ export async function mountReview(id) {
                         `;
                       }
 
-                      const explanationHtml = item.settings?.explanation
+                      const explanationHtml = canViewSolutions && item.settings?.explanation
                         ? `
                           <div class="review-explain">
                             <div class="review-explain-title">Lời giải</div>
@@ -1425,6 +1454,9 @@ export async function mountReview(id) {
               </div>
               <div class="review-heading-actions">
                 ${isManager() ? `
+                  <button type="button" id="review-toggle-solutions-lock" class="phase-hero-cta review-lock-btn ${solutionsLocked ? 'is-locked' : ''}" style="background:#181B16;color:#F7F7F2;border:1px solid #181B16;">
+                    ${renderLockBtnInner(solutionsLocked)}
+                  </button>
                   <md-outlined-button id="regrade-review-button" type="button">
                     <md-icon slot="icon">refresh</md-icon>
                     Chấm lại
@@ -1433,6 +1465,7 @@ export async function mountReview(id) {
                 <div class="score-badge">${formatScore(review.attempt?.score_10)}/10</div>
               </div>
             </div>
+            ${lockedBannerHtml}
             <div class="review-list">
               ${itemsWithQuestions
                 .map(
@@ -1448,7 +1481,7 @@ export async function mountReview(id) {
                       <dt>Đáp án</dt>
                       <dd>${escapeHtml(formatAnswer(item.correct_answer ?? item.accepted_answers))}</dd>
                     </dl>
-                    ${item.settings?.explanation ? `
+                    ${canViewSolutions && item.settings?.explanation ? `
                       <div class="explanation-box" style="margin-top: 12px; padding: 12px; background: var(--md-sys-color-surface-variant); border-radius: 8px; font-size: 0.95rem; border-left: 4px solid var(--md-sys-color-primary);">
                         <strong>Lời giải:</strong><br>
                         ${renderLatexText(item.settings.explanation)}
@@ -1505,6 +1538,67 @@ export async function mountReview(id) {
       if (window.MathJax) {
         window.MathJax.typesetPromise();
       }
+    }
+
+    const lockToggleBtn = root.querySelector('#review-toggle-solutions-lock');
+    if (lockToggleBtn && isManager()) {
+      lockToggleBtn.addEventListener('click', async () => {
+        const nextLocked = !solutionsLocked;
+        const restore = setButtonLoading(lockToggleBtn, nextLocked ? 'Đang đóng...' : 'Đang mở...');
+        try {
+          await setAttemptSolutionsLocked(id, nextLocked);
+          solutionsLocked = nextLocked;
+          restore();
+          lockToggleBtn.classList.toggle('is-locked', solutionsLocked);
+          lockToggleBtn.innerHTML = renderLockBtnInner(solutionsLocked);
+          toast(
+            solutionsLocked
+              ? `Đã tạm đóng lời giải cho ${studentName}.`
+              : `Đã mở lại lời giải cho ${studentName}.`,
+            'success',
+          );
+        } catch (err) {
+          restore();
+          lockToggleBtn.classList.toggle('is-locked', solutionsLocked);
+          lockToggleBtn.innerHTML = renderLockBtnInner(solutionsLocked);
+          toast(err?.message || 'Không thể cập nhật trạng thái lời giải.', 'error');
+        }
+      });
+    }
+
+    if (!isManager()) {
+      const targetHash = `#/review/${id}`;
+      let checkingLock = false;
+      const syncLockState = async () => {
+        if (checkingLock || document.hidden || window.location.hash !== targetHash) return;
+        checkingLock = true;
+        try {
+          const { data } = await supabase
+            .from('attempts')
+            .select('solutions_locked')
+            .eq('id', id)
+            .maybeSingle();
+          if (data && Boolean(data.solutions_locked) !== solutionsLocked) {
+            cleanup();
+            mountReview(id);
+          }
+        } catch {
+          // ignore transient errors or missing column before migration
+        } finally {
+          checkingLock = false;
+        }
+      };
+      const cleanup = () => {
+        window.removeEventListener('focus', syncLockState);
+        document.removeEventListener('visibilitychange', syncLockState);
+        window.removeEventListener('hashchange', onHashChange);
+      };
+      const onHashChange = () => {
+        if (window.location.hash !== targetHash) cleanup();
+      };
+      window.addEventListener('focus', syncLockState);
+      document.addEventListener('visibilitychange', syncLockState);
+      window.addEventListener('hashchange', onHashChange);
     }
   } catch (error) {
     root.innerHTML = renderErrorState(error);
